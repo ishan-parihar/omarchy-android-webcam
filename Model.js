@@ -147,33 +147,63 @@ function facingChoices(cameras) {
   return out;
 }
 
+// The phone's encoder crops every frame to a multiple of 16, so a size
+// like 1920x1080 is delivered as 1920x1072 while the loopback advertises
+// 1920x1080.  Readers that check a frame's byte count -- ffmpeg's v4l2
+// demuxer, which is what browsers use -- then see no picture at all.  A
+// size is only offerable when both dimensions are already multiples of
+// 16; the CLI snaps an unaligned request, but a picker that only ever
+// shows aligned sizes never has to rely on that.
+function isAlignedSize(size) {
+  if (typeof size !== "string") return false;
+  var parts = size.split("x");
+  if (parts.length !== 2) return false;
+  var w = parseInt(parts[0], 10);
+  var h = parseInt(parts[1], 10);
+  return isFinite(w) && isFinite(h) && w % 16 === 0 && h % 16 === 0;
+}
+
 // The sizes worth offering for a camera.
 //
 // The phone reports dozens of raw sizes. A webcam is used in calls, so the
 // useful set is the handful of sizes apps actually ask for, filtered to the
-// ones the camera really supports.
+// ones the camera really supports AND the encoder delivers whole.
 //
 // The CLI's list form reports each camera's largest size but not the full
 // set, so an empty `sizes` means "not known", not "none supported". The
-// preferred list is offered then, and the CLI refuses the ones the camera
-// cannot do if it turns out it cannot do them.
+// preferred list is offered then, and the CLI snaps or refuses what the
+// camera cannot do.
 function practicalSizes(camera) {
-  var preferred = ["640x480", "1280x720", "1920x1080"];
+  var preferred = ["640x480", "1280x720", "1920x1080", "1920x1440",
+                   "2560x1920", "1920x1200", "1600x1200", "1280x960"];
   if (!isPlainObject(camera)) return preferred.slice();
   var supported = isPlainArray(camera.sizes) ? camera.sizes : [];
   if (supported.length === 0) return preferred.slice();
 
+  var aligned = [];
+  for (var i = 0; i < supported.length; i++) {
+    if (typeof supported[i] === "string" && supported[i].indexOf("x") > 0
+        && isAlignedSize(supported[i])) {
+      aligned.push(supported[i]);
+    }
+  }
+
   var out = [];
-  for (var i = 0; i < preferred.length; i++) {
-    if (supported.indexOf(preferred[i]) !== -1) out.push(preferred[i]);
+  for (var p = 0; p < preferred.length; p++) {
+    if (aligned.indexOf(preferred[p]) !== -1) out.push(preferred[p]);
   }
   // Nothing practical matched, so offer what the camera does have rather
-  // than an empty list that leaves the user with no choice.
-  if (out.length === 0) {
-    for (var j = 0; j < supported.length && out.length < 4; j++) {
-      if (typeof supported[j] === "string" && supported[j].indexOf("x") > 0) {
-        out.push(supported[j]);
-      }
+  // than an empty list that leaves the user with no choice: the four
+  // aligned sizes nearest 1280x720 in pixel count.
+  if (out.length === 0 && aligned.length > 0) {
+    var target = 1280 * 720;
+    aligned.sort(function(a, b) {
+      var pa = parseInt(a.split("x")[0], 10) * parseInt(a.split("x")[1], 10);
+      var pb = parseInt(b.split("x")[0], 10) * parseInt(b.split("x")[1], 10);
+      return Math.abs(pa - target) - Math.abs(pb - target);
+    });
+    for (var j = 0; j < aligned.length && out.length < 4; j++) {
+      out.push(aligned[j]);
     }
   }
   return out;

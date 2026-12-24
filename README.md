@@ -29,6 +29,16 @@ The plugin drives one command, the skill's own CLI:
 
     android                       # the android-scrcpy-control skill
 
+The skill is a separate repository:
+[ishan-parihar/android-scrcpy-control](https://github.com/ishan-parihar/android-scrcpy-control).
+Install it with:
+
+```bash
+git clone https://github.com/ishan-parihar/android-scrcpy-control.git \
+    ~/.agents/skills/android-scrcpy-control
+~/.agents/skills/android-scrcpy-control/scripts/install
+```
+
 Everything else it uses is installed on an Omarchy box already:
 
 | Dependency | What for | Installed by |
@@ -42,6 +52,23 @@ Everything else it uses is installed on an Omarchy box already:
 
 Without `android` the icon stays grey and the panel says the CLI is missing,
 which is the honest answer rather than a row of controls that does nothing.
+
+## Browsers need `exclusive_caps=1`
+
+Chromium browsers — Chrome, Brave, Zen, and therefore Meet and Zoom in a
+browser tab — skip a V4L2 device that advertises both capture and output
+capabilities at once.  `v4l2loopback` does exactly that with
+`exclusive_caps=0`; with `exclusive_caps=1` the node reports capture-only
+while a reader holds it, which is what browsers enumerate.  With `=0`
+browsers enumerate zero cameras even though `ffplay`, `ffmpeg` and
+PipeWire all see the device fine.
+
+On a host where Iriun Webcam needed `exclusive_caps=0`, the two cannot share
+the module parameter; Iriun is the one that has to move (or the parameter
+has to stay `1` and Iriun's enumeration breaks).  The setting lives in
+`/etc/modprobe.d/v4l2loopback.conf`; after changing it the module has to be
+reloaded (`rmmod v4l2loopback && modprobe v4l2loopback`) with no stream
+running.
 
 ## Install
 
@@ -74,9 +101,10 @@ was first, and it stuttered, because a timer is not a frame clock.
 
 The video driver has to be named (`SDL_VIDEODRIVER=wayland`) or SDL looks
 for X11, finds none, and exits before it draws anything. `WAYLAND_DISPLAY`
-is inherited from the shell. The button is enabled only while something is
-streaming, because a loopback with no writer has no frames and the window
-would be a rectangle of nothing.
+is inherited from the shell. The button is a toggle: it opens the preview
+while the stream runs and closes it on the next click, and it closes itself
+if the stream stops, because ffplay holds the loopback open and a preview
+nobody can close is a camera no other app can have.
 
 ### The phone
 

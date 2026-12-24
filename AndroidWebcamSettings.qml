@@ -153,9 +153,17 @@ Item {
 
   Process {
     id: cameraProc
-    command: [root.cli, "webcam", "list", "--json"]
+    // `webcam sizes`, not `webcam list`: the list form reports each
+    // camera's largest size only, so the pickers could only offer the
+    // generic preferred list.  The sizes form carries the full set the
+    // camera supports, which is what lets the size and frame-rate
+    // choices be the phone's real ones.
+    command: [root.cli, "webcam", "sizes", "--json"]
     stdout: StdioCollector {
-      onStreamFinished: root.cameras = Model.phoneCameras(Model.parseJsonArray(text))
+      onStreamFinished: {
+        var report = Model.parseJsonObject(text);
+        root.cameras = Model.phoneCameras(report.cameras);
+      }
     }
   }
 
@@ -449,6 +457,14 @@ Item {
   // fires before the content exists, so it cannot be the only way in.
   Component.onCompleted: refreshOnOpen()
 
+  // A preview left open over a stopped stream shows the last frame the
+  // loopback kept, which looks like a live camera that is not.  The
+  // stream's own status is the signal that it ended, so the window goes
+  // with it rather than waiting for a click that may never come.
+  onStatusChanged: {
+    if (!state.streaming && previewProc.running) previewProc.running = false;
+  }
+
   // --- the UI ----------------------------------------------------------------
 
   Column {
@@ -516,22 +532,24 @@ Item {
     // at the rate the phone sends it.
     Button {
       width: root.width
-      text: previewProc.running ? "The preview window is open" : "Show the preview"
+      // A toggle, not a one-shot: ffplay holds the loopback open for as
+      // long as it runs, and a preview the user cannot close is a camera
+      // other apps cannot have.  Closing it is always allowed, even when
+      // the stream has already stopped under it.
+      text: previewProc.running ? "Close the preview" : "Show the preview"
       iconText: ""
       accent: Commons.Color.accent
       fontFamily: root.fontFamily
       fontSize: Style.font.body
       leftAlign: true
       focusable: true
-      // Only while something is streaming: a loopback with no writer has no
-      // frames, and the window would be a rectangle of nothing.
-      enabled: root.state.streaming && !previewProc.running
+      enabled: previewProc.running || root.state.streaming
       // The kit's Button paints no disabled state, so a button that cannot
       // be pressed would look exactly like one that can. The label is
       // dimmed to the caption's level to say so, because the click that
       // does nothing is the thing the dim is there to prevent.
       foreground: enabled ? root.foreground : Qt.darker(root.foreground, 1.6)
-      onClicked: previewProc.running = true
+      onClicked: previewProc.running = !previewProc.running
     }
 
     Text {
