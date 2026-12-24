@@ -533,9 +533,9 @@ Item {
     Button {
       width: root.width
       // A toggle, not a one-shot: ffplay holds the loopback open for as
-      // long as it runs, and a preview the user cannot close is a camera
-      // other apps cannot have.  Closing it is always allowed, even when
-      // the stream has already stopped under it.
+      // long as it runs, and a preview the user cannot close is a window
+      // they have to hunt down to stop.  Closing it is always allowed,
+      // even when the stream has already stopped under it.
       text: previewProc.running ? "Close the preview" : "Show the preview"
       iconText: ""
       accent: Commons.Color.accent

@@ -70,6 +70,12 @@ has to stay `1` and Iriun's enumeration breaks).  The setting lives in
 reloaded (`rmmod v4l2loopback && modprobe v4l2loopback`) with no stream
 running.
 
+The same file should raise `max_buffers` above the default of 2: the
+buffer pool is shared between readers, and with 2 one consumer — the
+panel's preview, a status probe, a browser — can hold every buffer so the
+next open fails `EBUSY`, which Chromium surfaces as `NotReadableError`.
+`max_buffers=16` leaves room for all of them at once.
+
 ## Install
 
 ```bash
